@@ -1,0 +1,141 @@
+=====================================================================
+  SKeeper - Utilitaire de capture d'écran léger pour Windows
+=====================================================================
+
+SKeeper permet de capturer une zone, une fenêtre ou l'écran entier,
+d'annoter rapidement l'image et de la copier ou l'enregistrer en PNG.
+Tout fonctionne localement sur votre poste, sans cloud ni installateur.
+
+
+---------------------------------------------------------------------
+ DÉMARRER
+---------------------------------------------------------------------
+
+1. Compilez avec build.cmd (double-clic) puis lancez bin\SKeeper.exe.
+2. Une icône apparaît en bas à droite, près de l'horloge.
+3. Si souhaité : clic droit sur l'icône > « Démarrer avec Windows »
+   pour lancer SKeeper à l'ouverture de votre session.
+
+Les captures sont enregistrées dans Images\SKeeper.
+Aucune capture n'est jamais supprimée automatiquement tant que vous ne
+l'avez pas demandé dans les paramètres.
+
+
+---------------------------------------------------------------------
+ FAIRE UNE CAPTURE
+---------------------------------------------------------------------
+
+  Ctrl+Alt+P (ou Impr. écran si activé) .. ouvre l'écran de capture figé
+  Glisser ............................... trace une zone rectangulaire libre
+  Clic .................................. capture la zone/contrôle survolé
+                                          ou la fenêtre complète (barre de
+                                          titre / boutons système)
+  2e appui sur le raccourci de capture .. capture plein écran immédiate
+  Clic droit ou Échap ................... annule la capture
+
+Autres raccourcis par défaut :
+  Ctrl+Shift+R .......................... refaire la dernière zone capturée
+  Ctrl+Shift+G ou clic gauche icône ..... ouvrir / fermer la galerie
+
+Après une capture, une notification apparaît : cliquez dessus pour
+ouvrir l'éditeur. La capture est déjà dans le presse-papiers : vous
+pouvez la coller (Ctrl+V) dans une application, dans l'Explorateur ou
+sur le Bureau.
+
+
+---------------------------------------------------------------------
+ GALERIE ET ÉDITEUR
+---------------------------------------------------------------------
+
+Dans la galerie (jusqu'à 5000 captures, la plus récente en premier, chacune
+avec sa date et son heure de capture) :
+  Boutons du haut ....................... Zone, Refaire zone, Plein écran,
+                                          Dossier, actualiser (↻ ou F5)
+  Double-clic ........................... ouvre la capture dans l'éditeur
+  Entrée ou Ctrl+C ...................... copie la capture
+  Glisser-déposer ....................... glisse l'image/le fichier vers
+                                          une application ou un dossier
+                                          (sans toucher à votre
+                                          presse-papiers)
+  Clic droit ............................ copier, modifier, afficher dans
+                                          l'Explorateur ou supprimer
+  Suppr ................................. envoie à la corbeille (après
+                                          confirmation)
+
+Dans l'éditeur :
+  Outils ................................ Flèche, Cadre, Surligner,
+                                          Flouter, Numéro
+  Ctrl+Z ................................ annule la dernière annotation
+  Ctrl+C ................................ copie l'image annotée
+  Ctrl+S (Enregistrer) .................. remplace le fichier d'origine
+                                          (confirmation la 1re fois)
+  Copie PNG ............................. crée un nouveau fichier, sans
+                                          toucher à l'original
+  Fermeture avec annotations non
+  enregistrées .......................... SKeeper demande quoi faire
+
+
+---------------------------------------------------------------------
+ PARAMÈTRES ET CONSERVATION DES CAPTURES
+---------------------------------------------------------------------
+
+Clic droit sur l'icône > Paramètres... :
+- Dossier d'enregistrement des PNG (par défaut : Images\SKeeper).
+- Copie automatique dans le presse-papiers et ouverture auto de
+  l'éditeur.
+- Détection des zones / contrôles internes au survol.
+- Conservation des captures :
+    Nombre max de captures gardées ..... 0 = illimité (par défaut)
+    Durée de conservation en jours ..... 0 = illimitée (par défaut)
+    Captures affichées dans la galerie . 5000 par défaut
+  Si vous fixez une limite, seuls les fichiers capture_*.png sont
+  concernés et ils vont à la corbeille Windows (récupérables ; sur un
+  lecteur réseau ou une clé USB, il n'y a pas de corbeille et la
+  suppression est définitive : SKeeper le précise). SKeeper vous
+  indique le nombre de captures concernées avant de valider.
+  La galerie n'efface jamais rien : elle limite seulement l'affichage.
+- Raccourcis clavier : cliquez dans une zone puis appuyez sur la
+  combinaison voulue (Ctrl, Alt, Shift ou Win + touche ; Retour
+  arrière ou Suppr pour effacer), ou cochez « Utiliser Impr. écran pour
+  capturer ».
+- Impr. écran : si Windows capture déjà cette touche, SKeeper propose
+  de le désactiver (réglage de votre compte, modifié seulement après
+  votre validation par OK). Si Impr. écran ouvre encore l'outil Windows,
+  fermez puis rouvrez votre session.
+
+Les modifications s'appliquent après OK ; Annuler ne change rien.
+
+Fichiers de SKeeper :
+  Configuration ......... %LOCALAPPDATA%\SKeeper\SKeeper.ini
+  Journal d'erreurs ..... %LOCALAPPDATA%\SKeeper\SKeeper.log
+  Miniatures (cache) .... dossier des captures, sous-dossier masqué
+                          .thumbs (supprimable sans risque)
+
+Clic droit sur l'icône > À propos de SKeeper... : version et infos.
+
+
+---------------------------------------------------------------------
+ EN CAS DE SOUCI
+---------------------------------------------------------------------
+
+- Un raccourci ne répond pas : une autre application l'utilise sans
+  doute. SKeeper le signale par une notification ; cliquez dessus pour
+  ouvrir les paramètres et choisir une autre combinaison.
+- Impr. écran déclenche l'outil Windows : acceptez de passer
+  PrintScreenKeyForSnippingEnabled à 0 lorsque SKeeper le propose, puis
+  fermez/rouvrez votre session si besoin.
+- Une erreur s'est produite : le détail est dans SKeeper.log (voir plus
+  haut). Il ne contient aucune image et reste sur votre poste.
+- Option « Démarrer avec Windows » : elle n'est jamais activée
+  automatiquement ; cochez-la vous-même si vous le souhaitez.
+
+
+---------------------------------------------------------------------
+ DÉVELOPPEMENT
+---------------------------------------------------------------------
+
+Version 1.0.0. Voir README.md pour le détail technique, l'architecture
+et l'historique des versions.
+
+Projet développé avec l'assistance d'une IA et testé localement.
+Licence MIT (fichier LICENSE).
