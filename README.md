@@ -4,7 +4,7 @@ Outil de capture d'écran léger, rapide et local pour Windows.
 
 - Un seul exécutable, sans installateur ni dépendance externe (.NET Framework 4.x, inclus dans Windows 10/11).
 - Capture de zone libre au glisser, capture intelligente au clic (détection de fenêtre ou de contrôle/zone interne sous le curseur) et capture plein écran (ou 2e appui sur le raccourci de capture).
-- Raccourci **Refaire la dernière zone** (`Ctrl+Shift+R` par défaut) et mini-éditeur intégré (flèche, cadre, surligneur, flouter, numérotation d'étapes, copie ou enregistrement PNG).
+- Raccourci **Refaire la dernière zone** (`Ctrl+Shift+R` par défaut) et mini-éditeur intégré (flèche, cadre, surligneur, flouter, numérotation d'étapes, **recadrage**, **redimensionnement**, copie ou enregistrement PNG).
 - Galerie récente accessible par raccourci ou clic gauche sur l'icône de notification : jusqu'à 5000 captures affichées sans ralentir (miniatures mises en cache sur disque), glisser-déposer, copie vers le presse-papiers (image + fichier, pour coller aussi dans l'Explorateur et sur le Bureau).
 - Option dédiée pour utiliser **Impr. écran** pour capturer, avec détection et proposition de désactivation de `PrintScreenKeyForSnippingEnabled` dans le registre Windows si Windows intercepte la touche.
 - Conservation configurable : **illimitée par défaut**. Si vous fixez une limite (nombre de captures ou durée), seuls les fichiers `capture_*.png` sont concernés et ils partent à la **corbeille** Windows (récupérables).
@@ -61,12 +61,14 @@ La galerie affiche les captures les plus récentes, jusqu'à **5000** (réglable
 ### Mini-éditeur
 Peut s'ouvrir automatiquement après une capture, en cliquant sur la notification, ou depuis la galerie :
 
-- **Outils** : Flèche, Cadre, Surligner, Flouter, Numéro.
+- **Outils** : Flèche, Cadre, Surligner, Flouter, Numéro, Recadrer.
 - **Couleurs** : rouge, orange, jaune, vert, bleu.
-- **`Ctrl+Z`** : annuler la dernière annotation.
-- **`Ctrl+C`** : copier l'image annotée dans le presse-papiers (avec fichier PNG temporaire joint pour collage).
-- **`Ctrl+S` / Enregistrer** : remplace le fichier d'origine par l'image annotée (et la copie dans le presse-papiers). La première fois dans une session, SKeeper demande confirmation et propose à la place **Copie PNG**, qui crée un nouveau fichier sans toucher à l'original.
-- **Fermeture** (`Échap`, croix) avec des annotations non enregistrées : SKeeper demande d'enregistrer une copie, de fermer sans enregistrer, ou de revenir à l'éditeur.
+- **Recadrer** : choisissez l'outil, tracez la zone à garder (le reste est assombri, sa taille s'affiche), puis `Entrée` ou double-clic dans la zone pour valider ; `Échap` abandonne. Les annotations suivent l'image ; celles qui sortent entièrement de la zone disparaissent. Un simple clic ne déplace pas la zone : retracez-la si besoin.
+- **Redimensionner…** : choisissez un pourcentage ou une taille en pixels (proportions conservées par défaut ; maximum 16 384 px de côté et 64 millions de pixels). Les annotations suivent l'échelle mais gardent l'épaisseur de leurs traits : pour un résultat net, redimensionnez de préférence avant d'annoter.
+- **`Ctrl+Z` / Annuler** : annule la dernière annotation, le dernier recadrage ou le dernier redimensionnement (les 8 dernières modifications d'image sont mémorisées). Une zone de recadrage non validée est abandonnée en premier.
+- **`Ctrl+C`** : copier l'image modifiée dans le presse-papiers (avec fichier PNG temporaire joint pour collage).
+- **`Ctrl+S` / Enregistrer** : remplace le fichier d'origine par l'image modifiée (annotations, recadrage, redimensionnement ; elle est aussi copiée dans le presse-papiers). La première fois dans une session, SKeeper demande confirmation et propose à la place **Copie PNG**, qui crée un nouveau fichier sans toucher à l'original.
+- **Fermeture** (`Échap`, croix) avec des modifications non enregistrées : SKeeper demande d'enregistrer une copie, de fermer sans enregistrer, ou de revenir à l'éditeur.
 
 ### Menu de la zone de notification
 Clic droit sur l'icône SKeeper :
@@ -136,7 +138,8 @@ src/
   TrayApp.cs        icône de notification, raccourcis globaux, flux de capture, menu, notifications, rétention en arrière-plan
   OverlayForm.cs    superposition plein écran figé, sélection libre, détection fenêtre/zone
   ScreenCapture.cs  capture d'écran, sauvegarde PNG atomique, chargement d'image, copie presse-papiers (WinForms + DIB + FileDrop)
-  EditorForm.cs     mini-éditeur d'annotations (flèche, cadre, surligneur, flou, numéros)
+  EditorForm.cs     mini-éditeur (annotations, recadrage, redimensionnement, historique d'annulation)
+  ResizeForm.cs     fenêtre « Redimensionner l'image » (pourcentage ou pixels)
   GalleryForm.cs    galerie virtuelle des captures récentes, miniatures chargées en arrière-plan, glisser-déposer
   ThumbnailCache.cs cache disque des miniatures (.thumbs) : création, lecture, nettoyage
   BitmapLru.cs      cache mémoire des miniatures affichées (mémoire bornée)
@@ -154,6 +157,7 @@ src/
 
 ## Historique
 
+- **1.1.0** : l'éditeur gagne le **recadrage** et le **redimensionnement** (annulables avec `Ctrl+Z`) ; sa barre d'outils passe à la ligne quand la fenêtre est étroite au lieu de couper des boutons.
 - **1.0.0** : première version publique. Capture de zone, de fenêtre ou de contrôle, et plein écran ; mini-éditeur d'annotations ; galerie jusqu'à 5000 captures avec cache de miniatures ; copie dans le presse-papiers (image et fichier) ; conservation configurable (illimitée par défaut, corbeille Windows) ; raccourcis clavier configurables ; journal d'erreurs.
 
 ---

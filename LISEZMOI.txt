@@ -64,14 +64,21 @@ avec sa date et son heure de capture) :
 
 Dans l'éditeur :
   Outils ................................ Flèche, Cadre, Surligner,
-                                          Flouter, Numéro
-  Ctrl+Z ................................ annule la dernière annotation
-  Ctrl+C ................................ copie l'image annotée
+                                          Flouter, Numéro, Recadrer
+  Recadrer .............................. tracez la zone à garder, puis
+                                          Entrée ou double-clic pour
+                                          valider (Échap : abandonner)
+  Redimensionner... ..................... en % ou en pixels (proportions
+                                          conservées par défaut)
+  Ctrl+Z (Annuler) ...................... annule la dernière annotation,
+                                          le dernier recadrage ou
+                                          redimensionnement
+  Ctrl+C ................................ copie l'image modifiée
   Ctrl+S (Enregistrer) .................. remplace le fichier d'origine
                                           (confirmation la 1re fois)
   Copie PNG ............................. crée un nouveau fichier, sans
                                           toucher à l'original
-  Fermeture avec annotations non
+  Fermeture avec modifications non
   enregistrées .......................... SKeeper demande quoi faire
 
 
@@ -134,7 +141,7 @@ Clic droit sur l'icône > À propos de SKeeper... : version et infos.
  DÉVELOPPEMENT
 ---------------------------------------------------------------------
 
-Version 1.0.0. Voir README.md pour le détail technique, l'architecture
+Version 1.1.0. Voir README.md pour le détail technique, l'architecture
 et l'historique des versions.
 
 Projet développé avec l'assistance d'une IA et testé localement.
