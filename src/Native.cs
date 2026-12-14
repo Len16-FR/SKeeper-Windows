@@ -21,9 +21,6 @@ namespace SKeeper
         public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
         [DllImport("user32.dll")]
-        public static extern short GetAsyncKeyState(int vKey);
-
-        [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
         [DllImport("user32.dll")]
