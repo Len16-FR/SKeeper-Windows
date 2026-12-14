@@ -37,6 +37,15 @@ Autres raccourcis par défaut :
   Ctrl+Shift+R .......................... refaire la dernière zone capturée
   Ctrl+Shift+G ou clic gauche icône ..... ouvrir / fermer la galerie
 
+Clic droit sur l'icône :
+  Plein écran ........................... tous les écrans, ou l'écran
+                                          actif seul (sous la souris)
+  Capture différée ...................... dans 3, 5 ou 10 secondes, pour
+                                          capturer un menu ou une
+                                          infobulle ouverts (le raccourci
+                                          de capture déclenche tout de
+                                          suite)
+
 Après une capture, une notification apparaît : cliquez dessus pour
 ouvrir l'éditeur. La capture est déjà dans le presse-papiers : vous
 pouvez la coller (Ctrl+V) dans une application, dans l'Explorateur ou
@@ -146,7 +155,7 @@ Clic droit sur l'icône > À propos de SKeeper... : version et infos.
  DÉVELOPPEMENT
 ---------------------------------------------------------------------
 
-Version 1.1.0. Voir README.md pour le détail technique, l'architecture
+Version 1.2.0. Voir README.md pour le détail technique, l'architecture
 et l'historique des versions.
 
 Projet développé avec l'assistance d'une IA et testé localement.
