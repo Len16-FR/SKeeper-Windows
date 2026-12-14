@@ -25,6 +25,10 @@ namespace SKeeper
         private int _retentionRunning;
         private Action _balloonClickAction; // action liée à la notification actuellement affichée
 
+        // Capture différée : simple minuterie de l'interface, aucune surveillance du clavier.
+        private System.Windows.Forms.Timer _delayTimer;
+        private int _delayRemaining;
+
         public TrayApp()
         {
             // Le contexte de synchronisation sert à renvoyer vers l'interface les résultats des tâches de fond.
@@ -292,6 +296,38 @@ namespace SKeeper
                 null,
                 (s, e) => RepeatLastCapture());
 
+            var fullItem = new ToolStripMenuItem("Plein écran");
+            fullItem.DropDownItems.Add("Tous les écrans", null, (s, e) => CaptureFullScreen(false));
+            fullItem.DropDownItems.Add("Écran actif seul (sous la souris)", null, (s, e) => CaptureFullScreen(true));
+            fullItem.DropDownItems.Add(new ToolStripSeparator());
+            var activeDefaultItem = new ToolStripMenuItem("Par défaut : écran actif seul")
+            {
+                Checked = _settings.FullScreenActiveMonitorOnly,
+                CheckOnClick = false,
+                ToolTipText = "S'applique au bouton « Plein écran » de la galerie et au 2e appui sur le raccourci de capture."
+            };
+            activeDefaultItem.Click += (s, e) =>
+            {
+                _settings.FullScreenActiveMonitorOnly = !_settings.FullScreenActiveMonitorOnly;
+                _settings.Save();
+                activeDefaultItem.Checked = _settings.FullScreenActiveMonitorOnly;
+            };
+            fullItem.DropDownItems.Add(activeDefaultItem);
+            menu.Items.Add(fullItem);
+
+            var delayItem = new ToolStripMenuItem("Capture différée");
+            foreach (int seconds in new[] { 3, 5, 10 })
+            {
+                int delay = seconds;
+                delayItem.DropDownItems.Add("Dans " + delay + " secondes", null, (s, e) => StartDelayedCapture(delay));
+            }
+            delayItem.DropDownItems.Add(new ToolStripSeparator());
+            var cancelDelayItem = new ToolStripMenuItem("Annuler le compte à rebours");
+            cancelDelayItem.Click += (s, e) => CancelDelayedCapture();
+            delayItem.DropDownItems.Add(cancelDelayItem);
+            delayItem.DropDownOpening += (s, e) => { cancelDelayItem.Enabled = _delayTimer != null; };
+            menu.Items.Add(delayItem);
+
             menu.Items.Add(
                 "Ouvrir la galerie des captures (" + Settings.FormatHotkey(_settings.GalleryModifiers, _settings.GalleryKey) + ")",
                 null,
@@ -441,6 +477,14 @@ namespace SKeeper
 
         private void OnCaptureHotkey()
         {
+            // Raccourci pendant un compte à rebours : on n'attend pas la fin, on capture tout de suite.
+            if (_delayTimer != null)
+            {
+                CancelDelayedCapture();
+                StartRegionCapture();
+                return;
+            }
+
             if (_activeOverlay != null && !_activeOverlay.IsDisposed && _activeOverlay.Visible)
             {
                 _activeOverlay.TriggerFullScreenFromHotkey();
@@ -464,7 +508,7 @@ namespace SKeeper
                         _settings,
                         StartRegionCapture,
                         RepeatLastCapture,
-                        CaptureFullScreen);
+                        delegate { CaptureFullScreen(_settings.FullScreenActiveMonitorOnly); });
                 }
 
                 if (_gallery.Visible)
@@ -542,6 +586,12 @@ namespace SKeeper
                         overlay.SelectedRegion.Height > 0)
                     {
                         Rectangle region = overlay.SelectedRegion;
+                        if (overlay.FullScreenRequested && _settings.FullScreenActiveMonitorOnly)
+                        {
+                            // 2e appui sur le raccourci : l'écran sous la souris, découpé dans l'image figée.
+                            Rectangle monitor = Rectangle.Intersect(ScreenCapture.GetActiveMonitorBounds(), virtualBounds);
+                            if (monitor.Width > 0 && monitor.Height > 0) region = monitor;
+                        }
                         if (!overlay.FullScreenRequested)
                         {
                             _settings.LastRegion = region;
@@ -582,18 +632,71 @@ namespace SKeeper
             });
         }
 
-        private void CaptureFullScreen()
+        // activeMonitorOnly : uniquement l'écran sous la souris ; sinon tous les écrans.
+        private void CaptureFullScreen(bool activeMonitorOnly)
         {
-            RunCapture("Capture plein écran", delegate
+            RunCapture(activeMonitorOnly ? "Capture de l'écran actif" : "Capture plein écran", delegate
             {
                 HideGallery();
                 Thread.Sleep(60);
 
-                using (Bitmap shot = ScreenCapture.CaptureVirtualScreen())
+                Rectangle bounds = activeMonitorOnly
+                    ? ScreenCapture.GetActiveMonitorBounds()
+                    : ScreenCapture.GetVirtualScreenBounds();
+
+                using (Bitmap shot = ScreenCapture.CaptureRegion(bounds))
                 {
                     HandleCapturedBitmap(shot);
                 }
             });
+        }
+
+        // ------------------------------------------------------------------
+        // Capture différée
+        // ------------------------------------------------------------------
+
+        // Laisse le temps d'ouvrir un menu ou une infobulle, puis fige l'écran et ouvre la sélection de zone
+        // (le 2e appui sur le raccourci y donne toujours le plein écran). Pas de notification pendant
+        // le compte à rebours : elle apparaîtrait sur la capture ; il s'affiche dans l'infobulle de l'icône.
+        private void StartDelayedCapture(int seconds)
+        {
+            if (_isCapturing) return;
+            CancelDelayedCapture();
+
+            _delayRemaining = seconds;
+            UpdateDelayTrayText();
+
+            _delayTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _delayTimer.Tick += (s, e) =>
+            {
+                _delayRemaining--;
+                if (_delayRemaining > 0)
+                {
+                    UpdateDelayTrayText();
+                    return;
+                }
+
+                CancelDelayedCapture();
+                StartRegionCapture();
+            };
+            _delayTimer.Start();
+        }
+
+        private void CancelDelayedCapture()
+        {
+            if (_delayTimer != null)
+            {
+                _delayTimer.Stop();
+                _delayTimer.Dispose();
+                _delayTimer = null;
+            }
+            _delayRemaining = 0;
+            if (_trayIcon != null) _trayIcon.Text = "SKeeper";
+        }
+
+        private void UpdateDelayTrayText()
+        {
+            if (_trayIcon != null) _trayIcon.Text = "SKeeper — capture dans " + _delayRemaining + " s";
         }
 
         private static Bitmap CropFromFrozen(Bitmap frozen, Rectangle virtualBounds, Rectangle screenRegion)
@@ -695,6 +798,7 @@ namespace SKeeper
 
         public void Dispose()
         {
+            CancelDelayedCapture();
             UnregisterHotkeys();
             ScreenCapture.ClipboardOwner = IntPtr.Zero;
             if (_gallery != null && !_gallery.IsDisposed)

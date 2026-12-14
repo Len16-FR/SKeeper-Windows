@@ -4,6 +4,8 @@ Outil de capture d'écran léger, rapide et local pour Windows.
 
 - Un seul exécutable, sans installateur ni dépendance externe (.NET Framework 4.x, inclus dans Windows 10/11).
 - Capture de zone libre au glisser, capture intelligente au clic (détection de fenêtre ou de contrôle/zone interne sous le curseur) et capture plein écran (ou 2e appui sur le raccourci de capture).
+- Plein écran sur tous les écrans ou sur l'écran actif seul (celui sous la souris), au choix depuis le menu de l'icône.
+- Capture différée (3, 5 ou 10 s) pour capturer un menu ou une infobulle ouverts ; compte à rebours dans l'infobulle de l'icône, le raccourci de capture déclenche tout de suite.
 - Raccourci **Refaire la dernière zone** (`Ctrl+Shift+R` par défaut) et mini-éditeur intégré (flèche, cadre, surligneur, flouter, numérotation d'étapes, **recadrage**, **redimensionnement**, copie ou enregistrement PNG).
 - Galerie récente accessible par raccourci ou clic gauche sur l'icône de notification : jusqu'à 5000 captures affichées sans ralentir (miniatures mises en cache sur disque), glisser-déposer, copie vers le presse-papiers (image + fichier, pour coller aussi dans l'Explorateur et sur le Bureau).
 - Option dédiée pour utiliser **Impr. écran** pour capturer, avec détection et proposition de désactivation de `PrintScreenKeyForSnippingEnabled` dans le registre Windows si Windows intercepte la touche.

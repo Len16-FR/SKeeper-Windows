@@ -43,6 +43,8 @@ namespace SKeeper
         public bool OpenEditorAfterCapture { get; set; }
         public bool IncludeChildControls { get; set; }
         public bool StartWithWindows { get; set; }
+        // Plein écran : uniquement l'écran sous la souris (sinon tous les écrans).
+        public bool FullScreenActiveMonitorOnly { get; set; }
         // Nombre maximal de captures conservées sur le disque (0 = illimité).
         public int MaxKeptFiles { get; set; }
         // Durée de conservation en jours (0 = illimitée).
@@ -85,6 +87,7 @@ namespace SKeeper
             OpenEditorAfterCapture = false;
             IncludeChildControls = true;
             StartWithWindows = false;
+            FullScreenActiveMonitorOnly = false;
             MaxKeptFiles = 0;      // 0 = illimité : rien n'est supprimé tant que l'utilisateur ne le demande pas
             RetentionDays = 0;     // 0 = aucune expiration par durée
             GalleryMaxItems = 5000;
@@ -131,6 +134,9 @@ namespace SKeeper
                                 break;
                             case "IncludeChildControls":
                                 s.IncludeChildControls = ParseBool(v, s.IncludeChildControls);
+                                break;
+                            case "FullScreenActiveMonitorOnly":
+                                s.FullScreenActiveMonitorOnly = ParseBool(v, s.FullScreenActiveMonitorOnly);
                                 break;
                             case "StartWithWindows":
                                 s.StartWithWindows = ParseBool(v, s.StartWithWindows);
@@ -253,6 +259,7 @@ namespace SKeeper
                 sb.AppendLine("OpenEditorAfterCapture=" + (OpenEditorAfterCapture ? "1" : "0"));
                 sb.AppendLine("IncludeChildControls=" + (IncludeChildControls ? "1" : "0"));
                 sb.AppendLine("StartWithWindows=" + (StartWithWindows ? "1" : "0"));
+                sb.AppendLine("FullScreenActiveMonitorOnly=" + (FullScreenActiveMonitorOnly ? "1" : "0"));
                 sb.AppendLine("# 0 = illimité");
                 sb.AppendLine("MaxKeptFiles=" + MaxKeptFiles);
                 sb.AppendLine("RetentionDays=" + RetentionDays);
