@@ -160,6 +160,7 @@ src/
 
 ## Historique
 
+- **1.2.0** : **capture différée** (3, 5 ou 10 s) et **plein écran limité à l'écran actif** (au choix depuis le menu de l'icône) ; l'éditeur gagne les outils **Texte**, **Ligne** et **Ellipse** et un réglage de **taille** (S / M / L) ; la saisie des raccourcis n'interroge plus le clavier globalement (retrait de `GetAsyncKeyState`).
 - **1.1.0** : l'éditeur gagne le **recadrage** et le **redimensionnement** (annulables avec `Ctrl+Z`) ; sa barre d'outils passe à la ligne quand la fenêtre est étroite au lieu de couper des boutons.
 - **1.0.0** : première version publique. Capture de zone, de fenêtre ou de contrôle, et plein écran ; mini-éditeur d'annotations ; galerie jusqu'à 5000 captures avec cache de miniatures ; copie dans le presse-papiers (image et fichier) ; conservation configurable (illimitée par défaut, corbeille Windows) ; raccourcis clavier configurables ; journal d'erreurs.
 
