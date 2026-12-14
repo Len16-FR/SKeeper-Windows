@@ -6,7 +6,7 @@ Outil de capture d'écran léger, rapide et local pour Windows.
 - Capture de zone libre au glisser, capture intelligente au clic (détection de fenêtre ou de contrôle/zone interne sous le curseur) et capture plein écran (ou 2e appui sur le raccourci de capture).
 - Plein écran sur tous les écrans ou sur l'écran actif seul (celui sous la souris), au choix depuis le menu de l'icône.
 - Capture différée (3, 5 ou 10 s) pour capturer un menu ou une infobulle ouverts ; compte à rebours dans l'infobulle de l'icône, le raccourci de capture déclenche tout de suite.
-- Raccourci **Refaire la dernière zone** (`Ctrl+Shift+R` par défaut) et mini-éditeur intégré (flèche, cadre, surligneur, flouter, numérotation d'étapes, **recadrage**, **redimensionnement**, copie ou enregistrement PNG).
+- Raccourci **Refaire la dernière zone** (`Ctrl+Shift+R` par défaut) et mini-éditeur intégré (flèche, ligne, cadre, ellipse, surligneur, flouter, numérotation d'étapes, **texte**, **recadrage**, **redimensionnement**, copie ou enregistrement PNG).
 - Galerie récente accessible par raccourci ou clic gauche sur l'icône de notification : jusqu'à 5000 captures affichées sans ralentir (miniatures mises en cache sur disque), glisser-déposer, copie vers le presse-papiers (image + fichier, pour coller aussi dans l'Explorateur et sur le Bureau).
 - Option dédiée pour utiliser **Impr. écran** pour capturer, avec détection et proposition de désactivation de `PrintScreenKeyForSnippingEnabled` dans le registre Windows si Windows intercepte la touche.
 - Conservation configurable : **illimitée par défaut**. Si vous fixez une limite (nombre de captures ou durée), seuls les fichiers `capture_*.png` sont concernés et ils partent à la **corbeille** Windows (récupérables).
@@ -63,8 +63,9 @@ La galerie affiche les captures les plus récentes, jusqu'à **5000** (réglable
 ### Mini-éditeur
 Peut s'ouvrir automatiquement après une capture, en cliquant sur la notification, ou depuis la galerie :
 
-- **Outils** : Flèche, Cadre, Surligner, Flouter, Numéro, Recadrer.
-- **Couleurs** : rouge, orange, jaune, vert, bleu.
+- **Outils** : Flèche, Ligne, Cadre, Ellipse, Surligner, Flouter, Numéro, Texte, Recadrer.
+- **Couleurs** : rouge, orange, jaune, vert, bleu. **Taille** (S / M / L) : épaisseur des traits et hauteur du texte.
+- **Texte** : cliquez sur l'image et tapez directement ; `Entrée` valide, `Maj+Entrée` va à la ligne, `Échap` abandonne. Un clic ailleurs sur l'image valide aussi. Le texte est cerné d'un liseré contrasté pour rester lisible sur tout fond ; il suit le recadrage et le redimensionnement.
 - **Recadrer** : choisissez l'outil, tracez la zone à garder (le reste est assombri, sa taille s'affiche), puis `Entrée` ou double-clic dans la zone pour valider ; `Échap` abandonne. Les annotations suivent l'image ; celles qui sortent entièrement de la zone disparaissent. Un simple clic ne déplace pas la zone : retracez-la si besoin.
 - **Redimensionner…** : choisissez un pourcentage ou une taille en pixels (proportions conservées par défaut ; maximum 16 384 px de côté et 64 millions de pixels). Les annotations suivent l'échelle mais gardent l'épaisseur de leurs traits : pour un résultat net, redimensionnez de préférence avant d'annoter.
 - **`Ctrl+Z` / Annuler** : annule la dernière annotation, le dernier recadrage ou le dernier redimensionnement (les 8 dernières modifications d'image sont mémorisées). Une zone de recadrage non validée est abandonnée en premier.

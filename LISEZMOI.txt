@@ -63,8 +63,13 @@ avec sa date et son heure de capture) :
                                           confirmation)
 
 Dans l'éditeur :
-  Outils ................................ Flèche, Cadre, Surligner,
-                                          Flouter, Numéro, Recadrer
+  Outils ................................ Flèche, Ligne, Cadre, Ellipse,
+                                          Surligner, Flouter, Numéro,
+                                          Texte, Recadrer
+  Texte ................................. cliquez puis tapez ; Entrée
+                                          valide, Maj+Entrée va à la
+                                          ligne (Échap : abandonner)
+  Taille (S / M / L) .................... épaisseur des traits et du texte
   Recadrer .............................. tracez la zone à garder, puis
                                           Entrée ou double-clic pour
                                           valider (Échap : abandonner)
