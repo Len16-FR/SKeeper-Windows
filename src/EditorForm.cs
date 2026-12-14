@@ -13,10 +13,13 @@ namespace SKeeper
         private enum ToolKind
         {
             Arrow,
+            Line,
             Rectangle,
+            Ellipse,
             Highlight,
             Blur,
             StepNumber,
+            Text,
             Crop
         }
 
@@ -28,6 +31,8 @@ namespace SKeeper
             public Color Color;
             public int Thickness;
             public int StepNumber;
+            public string Text;
+            public float FontSize;      // en pixels de l'image (outil Texte)
         }
 
         // Une entrée d'historique : soit une annotation ajoutée (l'annuler la retire),
@@ -54,6 +59,9 @@ namespace SKeeper
         private ToolKind _currentTool = ToolKind.Arrow;
         private Color _currentColor = Color.FromArgb(235, 45, 45);
         private int _thickness = 3;
+        private float _fontSize = 22f;
+        private int _sizeIndex = 1;
+        private Button _sizeButton;
         private int _nextStep = 1;
         private bool _overwriteConfirmed; // la confirmation de remplacement n'est demandée qu'une fois par session
 
@@ -61,11 +69,21 @@ namespace SKeeper
         private Annotation _activeItem;
 
         private const string DefaultStatus = "Ctrl+Z = Annuler  |  Ctrl+S = Enregistrer  |  Ctrl+C = Copier";
+        private const string TextStatus = "Texte : cliquez sur l'image et tapez. Entrée pour valider, Maj+Entrée pour aller à la ligne, Échap pour abandonner.";
         private const int MaxUndoEntries = 200;
         private const int MaxImageUndo = 8;     // images d'avant-modification gardées pour « Annuler »
         // ...dans la limite d'un budget mémoire : une capture 4K pèse ~33 Mo, une double 4K ~66 Mo.
         private static long _maxUndoImageBytes = 200L * 1024 * 1024;
         private const int MinCropSize = 8;
+
+        // Tailles proposées par le bouton « Taille » : épaisseur des traits et hauteur du texte (px).
+        private static readonly string[] SizeNames = { "S", "M", "L" };
+        private static readonly int[] SizeThickness = { 2, 3, 5 };
+        private static readonly float[] SizeFont = { 16f, 22f, 32f };
+
+        // Outil Texte : zone de saisie posée sur l'image tant que le texte n'est pas validé.
+        private TextBox _textEditor;
+        private Point _textOrigin;
 
         private readonly List<UndoEntry> _undo = new List<UndoEntry>();
         private bool _imageEditsTrimmed;        // une modification d'image est sortie de l'historique
@@ -152,11 +170,18 @@ namespace SKeeper
         private void BuildToolbar()
         {
             AddToolButton("Flèche", ToolKind.Arrow, 72);
+            AddToolButton("Ligne", ToolKind.Line, 64);
             AddToolButton("Cadre", ToolKind.Rectangle, 68);
+            AddToolButton("Ellipse", ToolKind.Ellipse, 70);
             AddToolButton("Surligner", ToolKind.Highlight, 82);
             AddToolButton("Flouter", ToolKind.Blur, 72);
             AddToolButton("Numéro", ToolKind.StepNumber, 76);
+            AddToolButton("Texte", ToolKind.Text, 64);
             AddToolButton("Recadrer", ToolKind.Crop, 80);
+
+            _sizeButton = CreateActionButton("Taille : M", 78, true);
+            _sizeButton.Click += (s, e) => CycleSize();
+            _toolbar.Controls.Add(_sizeButton);
 
             AddColorSwatch(Color.FromArgb(235, 45, 45), true);
             AddColorSwatch(Color.FromArgb(255, 165, 0), false);
@@ -173,16 +198,16 @@ namespace SKeeper
             _toolbar.Controls.Add(btnResize);
 
             var btnCopy = CreateActionButton("Copier", 68, false);
-            btnCopy.Click += (s, e) => { ApplyPendingCrop(); CopyRendered(); };
+            btnCopy.Click += (s, e) => { FinishPendingEdits(); CopyRendered(); };
             _toolbar.Controls.Add(btnCopy);
 
             var btnSave = CreateActionButton("Enregistrer", 92, false);
             btnSave.BackColor = Color.FromArgb(0, 120, 215);
-            btnSave.Click += (s, e) => { ApplyPendingCrop(); SaveOverwrite(); };
+            btnSave.Click += (s, e) => { FinishPendingEdits(); SaveOverwrite(); };
             _toolbar.Controls.Add(btnSave);
 
             var btnSaveCopy = CreateActionButton("Copie PNG", 86, false);
-            btnSaveCopy.Click += (s, e) => { ApplyPendingCrop(); SaveAsCopy(); };
+            btnSaveCopy.Click += (s, e) => { FinishPendingEdits(); SaveAsCopy(); };
             _toolbar.Controls.Add(btnSaveCopy);
         }
 
@@ -192,6 +217,7 @@ namespace SKeeper
             btn.Tag = kind;
             btn.Click += (s, e) =>
             {
+                CommitTextEdit();
                 if (_currentTool == ToolKind.Crop && kind != ToolKind.Crop)
                 {
                     _hasCrop = false;
@@ -199,10 +225,14 @@ namespace SKeeper
                     _canvas.Invalidate();
                 }
                 _currentTool = kind;
+                _canvas.Cursor = kind == ToolKind.Text ? Cursors.IBeam : Cursors.Cross;
                 RefreshToolHighlights();
-                _statusLabel.Text = kind == ToolKind.Crop
-                    ? "Recadrer : tracez la zone à garder, puis Entrée (ou double-clic) pour valider, Échap pour annuler."
-                    : DefaultStatus;
+                if (kind == ToolKind.Crop)
+                    _statusLabel.Text = "Recadrer : tracez la zone à garder, puis Entrée (ou double-clic) pour valider, Échap pour annuler.";
+                else if (kind == ToolKind.Text)
+                    _statusLabel.Text = TextStatus;
+                else
+                    _statusLabel.Text = DefaultStatus;
             };
             _toolbar.Controls.Add(btn);
             RefreshToolHighlights();
@@ -224,6 +254,11 @@ namespace SKeeper
             btn.Click += (s, e) =>
             {
                 _currentColor = c;
+                if (_textEditor != null)
+                {
+                    _textEditor.ForeColor = c;
+                    _textEditor.Focus();
+                }
                 _statusLabel.Text = "Couleur sélectionnée mise à jour.";
             };
             _toolbar.Controls.Add(btn);
@@ -263,6 +298,21 @@ namespace SKeeper
         // ProcessCmdKey passe avant les boutons de la barre d'outils, qui sinon « mangent » ces touches.
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            // Saisie de texte en cours : Entrée valide (Maj+Entrée va à la ligne), Échap abandonne.
+            if (_textEditor != null)
+            {
+                if (keyData == Keys.Enter)
+                {
+                    CommitTextEdit();
+                    return true;
+                }
+                if (keyData == Keys.Escape)
+                {
+                    CancelTextEdit();
+                    return true;
+                }
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
             if (_hasCrop)
             {
                 if (keyData == Keys.Enter)
@@ -281,6 +331,13 @@ namespace SKeeper
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            // Pendant la saisie d'un texte, Ctrl+Z / Ctrl+C... agissent dans la zone de saisie
+            // (Ctrl+S, lui, valide le texte puis enregistre).
+            if (_textEditor != null && !(e.Control && e.KeyCode == Keys.S))
+            {
+                base.OnKeyDown(e);
+                return;
+            }
             if (e.Control && e.KeyCode == Keys.Z)
             {
                 e.Handled = true;
@@ -290,14 +347,14 @@ namespace SKeeper
             if (e.Control && e.KeyCode == Keys.S)
             {
                 e.Handled = true;
-                ApplyPendingCrop();
+                FinishPendingEdits();
                 SaveOverwrite();
                 return;
             }
             if (e.Control && e.KeyCode == Keys.C)
             {
                 e.Handled = true;
-                ApplyPendingCrop();
+                FinishPendingEdits();
                 CopyRendered();
                 return;
             }
@@ -312,6 +369,13 @@ namespace SKeeper
         private void Canvas_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
+
+            // Un clic hors de la zone de saisie valide le texte en cours (sans en commencer un autre).
+            if (_textEditor != null)
+            {
+                CommitTextEdit();
+                return;
+            }
 
             if (_currentTool == ToolKind.Crop)
             {
@@ -330,6 +394,12 @@ namespace SKeeper
             }
 
             Point origin = ClampToImage(e.Location);
+
+            if (_currentTool == ToolKind.Text)
+            {
+                BeginTextEdit(origin);
+                return;
+            }
 
             if (_currentTool == ToolKind.StepNumber)
             {
@@ -509,6 +579,29 @@ namespace SKeeper
                     }
                     break;
 
+                case ToolKind.Ellipse:
+                    if (rect.Width > 0 && rect.Height > 0)
+                    {
+                        using (var pen = new Pen(item.Color, item.Thickness))
+                        {
+                            g.DrawEllipse(pen, rect);
+                        }
+                    }
+                    break;
+
+                case ToolKind.Line:
+                    using (var pen = new Pen(item.Color, item.Thickness))
+                    {
+                        pen.StartCap = LineCap.Round;
+                        pen.EndCap = LineCap.Round;
+                        g.DrawLine(pen, item.Start, item.End);
+                    }
+                    break;
+
+                case ToolKind.Text:
+                    DrawText(g, item);
+                    break;
+
                 case ToolKind.Highlight:
                     if (rect.Width > 0 && rect.Height > 0)
                     {
@@ -550,6 +643,146 @@ namespace SKeeper
                     }
                     break;
             }
+        }
+
+        private const string TextFontName = "Segoe UI";
+
+        // Contour du texte, en pixels de l'image (indépendant du DPI de l'écran).
+        private static GraphicsPath BuildTextPath(Annotation item)
+        {
+            var path = new GraphicsPath();
+            using (var family = new FontFamily(TextFontName))
+            using (var sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
+                path.AddString(item.Text ?? "", family, (int)FontStyle.Bold, item.FontSize, item.Start, sf);
+            }
+            return path;
+        }
+
+        // Texte plein de la couleur choisie, cerné d'un liseré contrasté : lisible sur tout fond.
+        private static void DrawText(Graphics g, Annotation item)
+        {
+            if (string.IsNullOrEmpty(item.Text)) return;
+            using (GraphicsPath path = BuildTextPath(item))
+            using (var outline = new Pen(OutlineColorFor(item.Color), Math.Max(2f, item.FontSize / 7f)))
+            using (var fill = new SolidBrush(item.Color))
+            {
+                outline.LineJoin = LineJoin.Round;
+                g.DrawPath(outline, path);
+                g.FillPath(fill, path);
+            }
+        }
+
+        private static Color OutlineColorFor(Color c)
+        {
+            int luma = (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
+            return luma > 150 ? Color.FromArgb(220, 20, 20, 24) : Color.FromArgb(235, 255, 255, 255);
+        }
+
+        private void CycleSize()
+        {
+            _sizeIndex = (_sizeIndex + 1) % SizeNames.Length;
+            _thickness = SizeThickness[_sizeIndex];
+            _fontSize = SizeFont[_sizeIndex];
+            _sizeButton.Text = "Taille : " + SizeNames[_sizeIndex];
+            if (_textEditor != null)
+            {
+                Font old = _textEditor.Font;
+                _textEditor.Font = new Font(TextFontName, _fontSize, FontStyle.Bold, GraphicsUnit.Pixel);
+                old.Dispose();
+                ResizeTextEditor();
+                _textEditor.Focus();
+            }
+            _statusLabel.Text = "Taille " + SizeNames[_sizeIndex] + " : trait de " + _thickness + " px, texte de " + (int)_fontSize + " px.";
+        }
+
+        // ------------------------------------------------------------------
+        // Outil Texte : saisie directement sur l'image
+        // ------------------------------------------------------------------
+
+        private void BeginTextEdit(Point origin)
+        {
+            _textOrigin = origin;
+            _textEditor = new TextBox
+            {
+                Multiline = true,
+                AcceptsReturn = true,
+                WordWrap = false,
+                BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Color.FromArgb(40, 43, 50),
+                ForeColor = _currentColor,
+                Font = new Font(TextFontName, _fontSize, FontStyle.Bold, GraphicsUnit.Pixel),
+                // la zone de saisie est décalée de sa marge intérieure : le texte apparaît là où il sera dessiné
+                Location = new Point(origin.X - 3, origin.Y - 3)
+            };
+            _textEditor.TextChanged += (s, e) => ResizeTextEditor();
+            ResizeTextEditor();
+            _canvas.Controls.Add(_textEditor);
+            _textEditor.Focus();
+            _statusLabel.Text = TextStatus;
+        }
+
+        private void ResizeTextEditor()
+        {
+            if (_textEditor == null) return;
+            string t = _textEditor.Text;
+            if (t.Length == 0 || t.EndsWith("\n")) t += " ";
+            Size sz = TextRenderer.MeasureText(t + "  ", _textEditor.Font);
+            _textEditor.Size = new Size(Math.Max(60, sz.Width + 10), sz.Height + 8);
+        }
+
+        private void CommitTextEdit()
+        {
+            if (_textEditor == null) return;
+            string text = _textEditor.Text.TrimEnd();
+            Color color = _textEditor.ForeColor;
+            float size = _textEditor.Font.Size;
+            CloseTextEditor();
+
+            if (text.Trim().Length == 0)
+            {
+                _statusLabel.Text = TextStatus;
+                return;
+            }
+            AddAnnotation(new Annotation
+            {
+                Kind = ToolKind.Text,
+                Start = _textOrigin,
+                End = _textOrigin,
+                Color = color,
+                Thickness = _thickness,
+                Text = text.Replace("\r\n", "\n"),
+                FontSize = size
+            });
+            _statusLabel.Text = "Texte ajouté (Ctrl+Z pour annuler).";
+            _canvas.Invalidate();
+        }
+
+        private void CancelTextEdit()
+        {
+            if (_textEditor == null) return;
+            CloseTextEditor();
+            _statusLabel.Text = "Texte abandonné.";
+        }
+
+        private void CloseTextEditor()
+        {
+            TextBox box = _textEditor;
+            _textEditor = null;
+            _canvas.Controls.Remove(box);
+            Font f = box.Font;
+            box.Dispose();
+            f.Dispose();
+            Focus();
+        }
+
+        // Avant une copie, un enregistrement, une fermeture : le texte en cours et la zone
+        // de recadrage affichée sont considérés comme voulus et appliqués.
+        private void FinishPendingEdits()
+        {
+            CommitTextEdit();
+            ApplyPendingCrop();
         }
 
         private static void DrawSmoothBlur(Graphics g, Bitmap src, Rectangle area)
@@ -665,6 +898,12 @@ namespace SKeeper
 
         private void UndoLast()
         {
+            if (_textEditor != null)
+            {
+                CancelTextEdit();
+                return;
+            }
+
             // Une zone de recadrage choisie mais pas validée : le premier « Annuler » l'abandonne.
             if (_hasCrop)
             {
@@ -734,7 +973,9 @@ namespace SKeeper
                 End = a.End,
                 Color = a.Color,
                 Thickness = a.Thickness,
-                StepNumber = a.StepNumber
+                StepNumber = a.StepNumber,
+                Text = a.Text,
+                FontSize = a.FontSize
             };
         }
 
@@ -744,6 +985,15 @@ namespace SKeeper
             if (a.Kind == ToolKind.StepNumber)
             {
                 return new Rectangle(a.Start.X - 15, a.Start.Y - 15, 30, 30);
+            }
+            if (a.Kind == ToolKind.Text)
+            {
+                using (GraphicsPath path = BuildTextPath(a))
+                {
+                    Rectangle tr = Rectangle.Ceiling(path.GetBounds());
+                    tr.Inflate(4, 4);
+                    return tr;
+                }
             }
             Rectangle r = NormalizeRect(a.Start, a.End);
             r.Inflate(a.Thickness + 6, a.Thickness + 6);
@@ -822,6 +1072,7 @@ namespace SKeeper
 
         private void ShowResizeDialog()
         {
+            CommitTextEdit();
             if (_hasCrop) CancelCrop();
             using (var dlg = new ResizeForm(_baseImage.Width, _baseImage.Height))
             {
@@ -876,6 +1127,8 @@ namespace SKeeper
                 Annotation t = CloneAnnotation(_items[i]);
                 t.Start = new Point((int)Math.Round(t.Start.X * sx), (int)Math.Round(t.Start.Y * sy));
                 t.End = new Point((int)Math.Round(t.End.X * sx), (int)Math.Round(t.End.Y * sy));
+                // Le texte fait partie du contenu : il suit l'échelle de l'image.
+                if (t.Kind == ToolKind.Text) t.FontSize = Math.Max(6f, (float)(t.FontSize * Math.Sqrt(sx * sy)));
                 moved.Add(t);
             }
 
@@ -1000,6 +1253,7 @@ namespace SKeeper
         // Fermeture avec des annotations non enregistrées : on demande, on ne perd rien en silence.
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            CommitTextEdit();
             if (e.CloseReason == CloseReason.UserClosing && HasUnsavedChanges)
             {
                 DialogResult choice = MessageBox.Show(

@@ -11,6 +11,8 @@ namespace SKeeper
         {
             private uint _modifiers;
             private Keys _key;
+            private bool _lwinDown;
+            private bool _rwinDown;
 
             public HotkeyCaptureBox(uint modifiers, Keys key)
             {
@@ -73,6 +75,8 @@ namespace SKeeper
                     rawKey == Keys.Menu || rawKey == Keys.LMenu || rawKey == Keys.RMenu ||
                     rawKey == Keys.LWin || rawKey == Keys.RWin)
                 {
+                    if (rawKey == Keys.LWin) _lwinDown = true;
+                    if (rawKey == Keys.RWin) _rwinDown = true;
                     return;
                 }
 
@@ -81,13 +85,29 @@ namespace SKeeper
                 if ((Control.ModifierKeys & Keys.Alt) == Keys.Alt) mods |= 1;
                 if ((Control.ModifierKeys & Keys.Shift) == Keys.Shift) mods |= 4;
 
-                // La touche Windows n'apparaît pas dans Control.ModifierKeys : on l'interroge directement.
-                if ((Native.GetAsyncKeyState(0x5B) & 0x8000) != 0 || (Native.GetAsyncKeyState(0x5C) & 0x8000) != 0)
+                // La touche Windows n'apparaît pas dans Control.ModifierKeys : on suit son état
+                // via KeyDown/KeyUp plutôt que d'interroger le clavier globalement.
+                if (_lwinDown || _rwinDown)
                     mods |= 8;
 
                 _modifiers = mods;
                 _key = rawKey;
                 RefreshDisplay();
+            }
+
+            protected override void OnKeyUp(KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.LWin) _lwinDown = false;
+                if (e.KeyCode == Keys.RWin) _rwinDown = false;
+                base.OnKeyUp(e);
+            }
+
+            protected override void OnLeave(EventArgs e)
+            {
+                // KeyUp peut être perdu si le focus change pendant l'appui : on repart d'un état propre.
+                _lwinDown = false;
+                _rwinDown = false;
+                base.OnLeave(e);
             }
 
             protected override void OnKeyPress(KeyPressEventArgs e)

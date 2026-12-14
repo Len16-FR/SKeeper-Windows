@@ -88,6 +88,15 @@ namespace SKeeper
             return SystemInformation.VirtualScreen;
         }
 
+        // Écran « actif » : celui qui contient le pointeur de la souris.
+        // Screen.FromPoint s'appuie sur MonitorFromPoint : aucune API sensible.
+        public static Rectangle GetActiveMonitorBounds()
+        {
+            Rectangle bounds = Screen.FromPoint(Cursor.Position).Bounds;
+            Rectangle clipped = Rectangle.Intersect(bounds, GetVirtualScreenBounds());
+            return clipped.Width > 0 && clipped.Height > 0 ? clipped : GetVirtualScreenBounds();
+        }
+
         public static Bitmap CaptureVirtualScreen()
         {
             Rectangle bounds = GetVirtualScreenBounds();
