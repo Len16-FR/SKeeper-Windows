@@ -223,6 +223,26 @@ namespace SKeeper
             }
         }
 
+        // Copie plusieurs captures d'un coup, sous forme de fichiers (comme une copie depuis
+        // l'Explorateur) : le presse-papiers ne peut contenir qu'une seule image à la fois.
+        public static bool CopyFilesToClipboard(string[] paths)
+        {
+            LastClipboardError = "";
+            try
+            {
+                var data = new DataObject();
+                data.SetData(DataFormats.FileDrop, paths);
+                data.SetData("Preferred DropEffect", new MemoryStream(new byte[] { 1, 0, 0, 0 })); // copier
+                Clipboard.SetDataObject(data, true, 10, 100);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastClipboardError = ex.GetType().Name + " : " + ex.Message;
+                return false;
+            }
+        }
+
         // Renvoie null en cas de succès, sinon la description de l'erreur.
         private static string TrySetClipboardWinForms(Bitmap bmp, string filePath)
         {

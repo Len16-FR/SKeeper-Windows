@@ -52,13 +52,15 @@ Après une capture, une notification propose d'ouvrir l'éditeur en un clic. Si 
 Ouvrable via **`Ctrl+Shift+G`** ou **clic gauche** sur l'icône SKeeper dans la zone de notification :
 
 - **Boutons en haut** : `Zone`, `Refaire zone`, `Plein écran`, `Dossier`, `↻` (actualiser, `F5` au clavier).
+- **Survol** : laissez le curseur 1 seconde sur une capture pour en voir un aperçu agrandi, avec son nom et sa taille. Il disparaît dès que le curseur quitte la capture.
+- **Sélection multiple** : `Ctrl+clic` ajoute ou retire une capture, `Maj+clic` en prend plusieurs à la suite, `Ctrl+A` prend tout ; on peut aussi tracer un cadre à la souris. Les captures sélectionnées sont en bleu avec une pastille cochée.
 - **Double-clic** : ouvre la capture dans le mini-éditeur.
-- **`Entrée` ou `Ctrl+C`** : copie la capture dans le presse-papiers (image + fichier).
-- **Glisser-déposer** : glisse l'image/le fichier vers une application ou un dossier. Le glisser-déposer ne touche pas au presse-papiers : ce que vous aviez copié avant reste en place.
+- **`Entrée` ou `Ctrl+C`** : copie la capture dans le presse-papiers (image + fichier). Avec plusieurs captures sélectionnées, ce sont les fichiers qui sont copiés, de la plus ancienne à la plus récente : ils se collent dans l'Explorateur ou dans les applications qui acceptent des fichiers, mais pas dans Paint, car le presse-papiers ne peut contenir qu'une image.
+- **Glisser-déposer** : glisse l'image/le fichier (ou toute la sélection) vers une application ou un dossier. Le glisser-déposer ne touche pas au presse-papiers : ce que vous aviez copié avant reste en place.
 - **Clic droit** : copier, modifier, afficher dans l'Explorateur ou supprimer (`Suppr`). La suppression demande confirmation et envoie la capture à la **corbeille** (sauf sur un lecteur réseau ou amovible, où elle est définitive et signalée comme telle).
 - Seuls les fichiers `capture_*.png` sont affichés ; les autres fichiers du dossier sont ignorés.
 
-La galerie affiche les captures les plus récentes, jusqu'à **5000** (réglable), chacune avec sa miniature et sa date et heure de capture (lues dans le nom du fichier ; le nom complet apparaît dans l'infobulle). Elle est « virtuelle » : seules les cellules visibles sont dessinées et environ 300 miniatures sont gardées en mémoire, donc l'ouverture reste rapide même avec des milliers de captures.
+La galerie affiche les captures les plus récentes, jusqu'à **5000** (réglable), chacune avec sa miniature et sa date et heure de capture (lues dans le nom du fichier ; le nom complet apparaît dans l'aperçu). Elle est « virtuelle » : seules les cellules visibles sont dessinées et environ 300 miniatures sont gardées en mémoire, donc l'ouverture reste rapide même avec des milliers de captures.
 
 ### Mini-éditeur
 Peut s'ouvrir automatiquement après une capture, en cliquant sur la notification, ou depuis la galerie :
@@ -143,7 +145,8 @@ src/
   ScreenCapture.cs  capture d'écran, sauvegarde PNG atomique, chargement d'image, copie presse-papiers (WinForms + DIB + FileDrop)
   EditorForm.cs     mini-éditeur (annotations, recadrage, redimensionnement, historique d'annulation)
   ResizeForm.cs     fenêtre « Redimensionner l'image » (pourcentage ou pixels)
-  GalleryForm.cs    galerie virtuelle des captures récentes, miniatures chargées en arrière-plan, glisser-déposer
+  GalleryForm.cs    galerie virtuelle des captures récentes, sélection multiple, miniatures chargées en arrière-plan, glisser-déposer
+  PreviewForm.cs    aperçu agrandi affiché au survol d'une capture dans la galerie
   ThumbnailCache.cs cache disque des miniatures (.thumbs) : création, lecture, nettoyage
   BitmapLru.cs      cache mémoire des miniatures affichées (mémoire bornée)
   Settings.cs       configuration `.ini`, liste des captures, règles de conservation, démarrage Windows, registre Impr. écran
@@ -160,6 +163,7 @@ src/
 
 ## Historique
 
+- **1.3.0** : dans la galerie, **aperçu agrandi** après 1 seconde de survol et **sélection multiple** (copier, glisser ou supprimer plusieurs captures d'un coup) ; les captures non sélectionnées n'apparaissent plus en bleu.
 - **1.2.0** : **capture différée** (3, 5 ou 10 s) et **plein écran limité à l'écran actif** (au choix depuis le menu de l'icône) ; l'éditeur gagne les outils **Texte**, **Ligne** et **Ellipse** et un réglage de **taille** (S / M / L) ; la saisie des raccourcis n'interroge plus le clavier globalement (retrait de `GetAsyncKeyState`).
 - **1.1.0** : l'éditeur gagne le **recadrage** et le **redimensionnement** (annulables avec `Ctrl+Z`) ; sa barre d'outils passe à la ligne quand la fenêtre est étroite au lieu de couper des boutons.
 - **1.0.0** : première version publique. Capture de zone, de fenêtre ou de contrôle, et plein écran ; mini-éditeur d'annotations ; galerie jusqu'à 5000 captures avec cache de miniatures ; copie dans le presse-papiers (image et fichier) ; conservation configurable (illimitée par défaut, corbeille Windows) ; raccourcis clavier configurables ; journal d'erreurs.
