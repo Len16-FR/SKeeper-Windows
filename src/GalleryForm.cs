@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -26,6 +27,7 @@ namespace SKeeper
         private const int IconHeight = 142;
         private const int LruCapacity = 300;
         private const int MaxQueuedRequests = 64;
+        private const int PreviewDelayMs = 1000;
 
         private static readonly Color PanelBack = Color.FromArgb(28, 30, 36);
         private static readonly Color SelectedFocusedBack = Color.FromArgb(0, 96, 170);
@@ -94,6 +96,15 @@ namespace SKeeper
         private Point _dragStartPoint;
         private string _dragCandidatePath;
         private bool _dragStarted;
+
+        // Aperçu agrandi au survol
+        private readonly System.Windows.Forms.Timer _hoverTimer;
+        private PreviewForm _preview;         // créé au premier aperçu
+        private int _hoverIndex = -1;         // capture sous le curseur (-1 : aucune)
+        private int _previewRequest;          // une image chargée pour une demande dépassée est ignorée
+
+        private string _defaultInfo = "";
+        private bool _selectionInfoPending;
 
         public GalleryForm(
             Settings settings,
@@ -177,29 +188,35 @@ namespace SKeeper
                 LargeImageList = _iconList,
                 VirtualMode = true,
                 OwnerDraw = true,
-                MultiSelect = false,
+                MultiSelect = true,
                 HideSelection = false,
-                ShowItemToolTips = true,
                 BackColor = PanelBack,
                 ForeColor = Color.White,
                 BorderStyle = BorderStyle.None,
                 Font = _labelFont
             };
 
+            _hoverTimer = new System.Windows.Forms.Timer { Interval = PreviewDelayMs };
+            _hoverTimer.Tick += (s, e) => StartPreview();
+
             _listView.RetrieveVirtualItem += ListView_RetrieveVirtualItem;
             _listView.DrawItem += ListView_DrawItem;
-            _listView.DoubleClick += (s, e) => EditSelected();
+            _listView.DoubleClick += (s, e) => EditAt(IndexAt(_listView.PointToClient(Cursor.Position)));
             _listView.KeyDown += ListView_KeyDown;
             _listView.MouseDown += ListView_MouseDown;
             _listView.MouseMove += ListView_MouseMove;
             _listView.MouseUp += ListView_MouseUp;
+            _listView.MouseLeave += (s, e) => CancelPreview();
+            _listView.MouseWheel += (s, e) => { CancelPreview(); _hoverTimer.Start(); };
+            _listView.SelectedIndexChanged += (s, e) => QueueSelectionInfo();
+            _listView.VirtualItemsSelectionRangeChanged += (s, e) => QueueSelectionInfo();
             _listView.GotFocus += (s, e) => _listView.Invalidate();
             _listView.LostFocus += (s, e) => _listView.Invalidate();
 
             var ctx = new ContextMenuStrip();
             ctx.Items.Add("Copier dans le presse-papiers", null, (s, e) => CopySelected());
-            ctx.Items.Add("Modifier (éditeur)", null, (s, e) => EditSelected());
-            ctx.Items.Add("Afficher dans l'Explorateur", null, (s, e) => RevealSelected());
+            ToolStripItem editItem = ctx.Items.Add("Modifier (éditeur)", null, (s, e) => EditAt(FirstSelectedIndex()));
+            ToolStripItem revealItem = ctx.Items.Add("Afficher dans l'Explorateur", null, (s, e) => RevealSelected());
             ctx.Items.Add(new ToolStripSeparator());
             ctx.Items.Add("Supprimer (corbeille)", null, (s, e) => DeleteSelected());
             ctx.Opening += (s, e) =>
@@ -212,6 +229,12 @@ namespace SKeeper
                     _listView.SelectedIndices.Clear();
                     _listView.SelectedIndices.Add(idx);
                 }
+                CancelPreview();
+
+                // Ces deux actions ne visent qu'une capture à la fois.
+                bool single = _listView.SelectedIndices.Count == 1;
+                editItem.Enabled = single;
+                revealItem.Enabled = single;
             };
             _listView.ContextMenuStrip = ctx;
 
@@ -271,7 +294,9 @@ namespace SKeeper
         {
             if (IsDisposed || gen != _generation) return; // un rechargement plus récent est en route
 
-            string keepPath = GetSelectedPath();
+            CancelPreview(); // les captures changent de place
+
+            var keepPaths = new HashSet<string>(GetSelectedPaths(), StringComparer.OrdinalIgnoreCase);
             int keepIndex = _selectIndexAfterReload;
             _selectIndexAfterReload = -1;
 
@@ -296,16 +321,14 @@ namespace SKeeper
                 _listView.VirtualListSize = 0;
                 _listView.VirtualListSize = n;
 
-                int select = -1;
-                if (keepPath != null)
+                bool anySelected = false;
+                for (int i = 0; i < n && keepPaths.Count > 0; i++)
                 {
-                    for (int i = 0; i < n; i++)
-                    {
-                        if (string.Equals(rows[i].Entry.FullPath, keepPath, StringComparison.OrdinalIgnoreCase)) { select = i; break; }
-                    }
+                    if (!keepPaths.Remove(rows[i].Entry.FullPath)) continue;
+                    _listView.SelectedIndices.Add(i);
+                    anySelected = true;
                 }
-                if (select < 0 && keepIndex >= 0 && n > 0) select = Math.Min(keepIndex, n - 1);
-                if (select >= 0) _listView.SelectedIndices.Add(select);
+                if (!anySelected && keepIndex >= 0 && n > 0) _listView.SelectedIndices.Add(Math.Min(keepIndex, n - 1));
             }
             finally
             {
@@ -315,16 +338,14 @@ namespace SKeeper
 
             if (all.Count == 0)
             {
-                SetInfo("Aucune capture dans " + folder);
-            }
-            else if (all.Count > n)
-            {
-                SetInfo(n + " captures affichées sur " + all.Count + "  |  Double-clic = éditer  |  Glisser = copier");
+                _defaultInfo = "Aucune capture dans " + folder;
             }
             else
             {
-                SetInfo(n + " capture(s)  |  Double-clic = éditer  |  Glisser = copier  |  Suppr = corbeille");
+                _defaultInfo = (all.Count > n ? n + " captures affichées sur " + all.Count : n + " capture(s)")
+                    + "  |  Ctrl+clic = en choisir plusieurs  |  Double-clic = éditer";
             }
+            ShowSelectionInfo();
         }
 
         private static long ComputeSignature(string folder, List<CaptureEntry> all, int max)
@@ -353,11 +374,7 @@ namespace SKeeper
                 Row row = _rows[e.ItemIndex];
                 if (row.Item == null)
                 {
-                    row.Item = new ListViewItem(GetLabel(row), 0)
-                    {
-                        ToolTipText = row.Entry.FullPath + "\n"
-                            + row.Entry.LastWriteUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
-                    };
+                    row.Item = new ListViewItem(GetLabel(row), 0);
                 }
                 e.Item = row.Item;
             }
@@ -389,7 +406,9 @@ namespace SKeeper
             // de l'élément. On ne dessine que là, quelle que soit la hauteur du libellé natif.
             Rectangle eb = e.Bounds;
             var b = new Rectangle(eb.X + (eb.Width - IconWidth) / 2, eb.Y, IconWidth, IconHeight);
-            bool selected = (e.State & ListViewItemStates.Selected) != 0 || _listView.SelectedIndices.Contains(index);
+            // Ne pas utiliser e.State : avec HideSelection = false, Windows y annonce TOUS les éléments
+            // comme sélectionnés (limite documentée de CDIS_SELECTED avec LVS_SHOWSELALWAYS).
+            bool selected = _listView.SelectedIndices.Contains(index);
             bool focused = _listView.Focused;
 
             Color back = selected ? (focused ? SelectedFocusedBack : SelectedBack) : PanelBack;
@@ -431,10 +450,36 @@ namespace SKeeper
             TextRenderer.DrawText(g, GetLabel(row), _labelFont, textRect, Color.White,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
 
-            if (selected && focused)
+            if (selected) DrawCheckMark(g, thumbRect);
+
+            // Élément courant du clavier (Ctrl+flèches le déplace sans changer la sélection).
+            if (focused && (e.State & ListViewItemStates.Focused) != 0)
             {
                 ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(b, -1, -1));
             }
+        }
+
+        // Pastille cochée dans le coin d'une capture sélectionnée.
+        private static void DrawCheckMark(Graphics g, Rectangle thumbRect)
+        {
+            const int size = 20;
+            var circle = new Rectangle(thumbRect.Right - size - 5, thumbRect.Top + 5, size, size);
+
+            SmoothingMode previous = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var br = new SolidBrush(Color.FromArgb(0, 120, 215)))
+            using (var pen = new Pen(Color.White, 2f))
+            {
+                g.FillEllipse(br, circle);
+                g.DrawEllipse(pen, circle);
+                g.DrawLines(pen, new[]
+                {
+                    new Point(circle.X + 5, circle.Y + 10),
+                    new Point(circle.X + 9, circle.Y + 14),
+                    new Point(circle.X + 15, circle.Y + 6)
+                });
+            }
+            g.SmoothingMode = previous;
         }
 
         private void RequestThumbnail(Row row)
@@ -545,6 +590,99 @@ namespace SKeeper
             _infoLabel.Text = text;
         }
 
+        // Pendant une sélection, Windows envoie un événement par capture touchée : on ne met le
+        // texte à jour qu'une fois, quand tout est stabilisé.
+        private void QueueSelectionInfo()
+        {
+            if (_selectionInfoPending) return;
+            _selectionInfoPending = Post(delegate
+            {
+                _selectionInfoPending = false;
+                ShowSelectionInfo();
+            });
+        }
+
+        private void ShowSelectionInfo()
+        {
+            if (IsDisposed) return;
+            int count = _listView.SelectedIndices.Count;
+            SetInfo(count > 1
+                ? count + " captures sélectionnées  |  Ctrl+C = copier  |  Glisser = déposer  |  Suppr = corbeille"
+                : _defaultInfo);
+        }
+
+        // ------------------------------------------------------------------
+        // Aperçu agrandi au survol
+        // ------------------------------------------------------------------
+
+        private void TrackHover(Point pt)
+        {
+            int idx = IndexAt(pt);
+            if (idx == _hoverIndex) return;
+            CancelPreview();
+            _hoverIndex = idx;
+            if (idx >= 0) _hoverTimer.Start();
+        }
+
+        private void CancelPreview()
+        {
+            DismissPreview();
+            _hoverIndex = -1;
+        }
+
+        // Ferme l'aperçu sans oublier la capture survolée : il ne revient pas tant que le curseur
+        // n'en est pas sorti (après un clic, par exemple).
+        private void DismissPreview()
+        {
+            _hoverTimer.Stop();
+            _previewRequest++;
+            if (_preview != null) _preview.HideImage();
+        }
+
+        private void StartPreview()
+        {
+            _hoverTimer.Stop();
+            Point pt = _listView.PointToClient(Cursor.Position);
+            if (!Visible || MouseButtons != MouseButtons.None || !_listView.ClientRectangle.Contains(pt)) return;
+
+            int idx = IndexAt(pt);
+            _hoverIndex = idx;
+            if (idx < 0) return;
+
+            Row row = _rows[idx];
+            int request = ++_previewRequest;
+            Size max = PreviewForm.MaxImageSize(Bounds);
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Bitmap image;
+                Size original;
+                try
+                {
+                    image = PreviewForm.LoadScaled(row.Entry.FullPath, max, out original);
+                }
+                catch
+                {
+                    return; // capture disparue ou illisible : la miniature le montre déjà
+                }
+                if (!Post(delegate { ShowPreview(request, idx, row, image, original); })) image.Dispose();
+            });
+        }
+
+        private void ShowPreview(int request, int idx, Row row, Bitmap image, Size original)
+        {
+            if (IsDisposed || !Visible || request != _previewRequest)
+            {
+                image.Dispose();
+                return;
+            }
+
+            if (_preview == null) _preview = new PreviewForm();
+            Rectangle cell = _listView.RectangleToScreen(_listView.GetItemRect(idx));
+            _preview.ShowImage(this, cell, image,
+                row.Entry.Name + "  —  " + original.Width + " × " + original.Height);
+        }
+
         // ------------------------------------------------------------------
         // Souris, clavier, actions
         // ------------------------------------------------------------------
@@ -559,6 +697,7 @@ namespace SKeeper
 
         private void ListView_MouseDown(object sender, MouseEventArgs e)
         {
+            DismissPreview();
             if (e.Button == MouseButtons.Left)
             {
                 int idx = IndexAt(e.Location);
@@ -577,6 +716,8 @@ namespace SKeeper
 
         private void ListView_MouseMove(object sender, MouseEventArgs e)
         {
+            if (e.Button == MouseButtons.None) TrackHover(e.Location);
+
             if ((e.Button & MouseButtons.Left) == 0 || string.IsNullOrEmpty(_dragCandidatePath) || _dragStarted)
                 return;
 
@@ -589,19 +730,29 @@ namespace SKeeper
             string path = _dragCandidatePath;
             _dragCandidatePath = null;
 
-            if (!File.Exists(path)) return;
+            // Glisser une capture de la sélection emporte toute la sélection.
+            string[] paths = GetSelectedPaths();
+            if (Array.IndexOf(paths, path) < 0) paths = new[] { path };
+            paths = Array.FindAll(paths, File.Exists);
+            if (paths.Length == 0) return;
 
             try
             {
                 // Le glisser-déposer n'utilise pas le presse-papiers : ce que l'utilisateur
                 // a copié avant n'est pas écrasé.
-                using (Bitmap bmp = ScreenCapture.LoadBitmap(path))
+                var data = new DataObject();
+                data.SetData(DataFormats.FileDrop, paths);
+                if (paths.Length > 1)
                 {
-                    var data = new DataObject();
-                    data.SetImage(bmp);
-                    data.SetData(DataFormats.FileDrop, new[] { path });
+                    SetInfo("Glisser : " + paths.Length + " captures");
+                    _listView.DoDragDrop(data, DragDropEffects.Copy);
+                    return;
+                }
 
-                    SetInfo("Glisser : " + Path.GetFileName(path));
+                using (Bitmap bmp = ScreenCapture.LoadBitmap(paths[0]))
+                {
+                    data.SetImage(bmp);
+                    SetInfo("Glisser : " + Path.GetFileName(paths[0]));
                     _listView.DoDragDrop(data, DragDropEffects.Copy);
                 }
             }
@@ -642,17 +793,35 @@ namespace SKeeper
             Location = new Point(wa.Right - Width - 12, wa.Bottom - Height - 12);
         }
 
-        private string GetSelectedPath()
+        // Index sélectionnés, de haut en bas.
+        private int[] GetSelectedIndices()
         {
-            if (_listView.SelectedIndices.Count == 0) return null;
-            int idx = _listView.SelectedIndices[0];
-            return (idx >= 0 && idx < _rows.Count) ? _rows[idx].Entry.FullPath : null;
+            var indices = new int[_listView.SelectedIndices.Count];
+            _listView.SelectedIndices.CopyTo(indices, 0);
+            indices = Array.FindAll(indices, i => i >= 0 && i < _rows.Count);
+            Array.Sort(indices);
+            return indices;
         }
 
-        private void EditSelected()
+        private int FirstSelectedIndex()
         {
-            string path = GetSelectedPath();
-            if (string.IsNullOrEmpty(path)) return;
+            int[] indices = GetSelectedIndices();
+            return indices.Length > 0 ? indices[0] : -1;
+        }
+
+        // Fichiers sélectionnés, dans l'ordre où ils ont été capturés (la galerie montre l'inverse) :
+        // c'est l'ordre attendu quand on colle les étapes d'une manipulation.
+        private string[] GetSelectedPaths()
+        {
+            string[] paths = Array.ConvertAll(GetSelectedIndices(), i => _rows[i].Entry.FullPath);
+            Array.Reverse(paths);
+            return paths;
+        }
+
+        private void EditAt(int index)
+        {
+            if (index < 0 || index >= _rows.Count) return;
+            string path = _rows[index].Entry.FullPath;
             if (!File.Exists(path))
             {
                 SetInfo("Cette capture n'existe plus.");
@@ -676,11 +845,13 @@ namespace SKeeper
 
         private void CopySelected()
         {
-            string path = GetSelectedPath();
-            if (string.IsNullOrEmpty(path)) return;
-            if (!File.Exists(path))
+            string[] selected = GetSelectedPaths();
+            if (selected.Length == 0) return;
+
+            string[] paths = Array.FindAll(selected, File.Exists);
+            if (paths.Length == 0)
             {
-                SetInfo("Cette capture n'existe plus.");
+                SetInfo(selected.Length == 1 ? "Cette capture n'existe plus." : "Ces captures n'existent plus.");
                 ReloadItems(true);
                 return;
             }
@@ -688,13 +859,21 @@ namespace SKeeper
             try
             {
                 bool copied;
-                using (Bitmap img = ScreenCapture.LoadBitmap(path))
+                if (paths.Length == 1)
                 {
-                    copied = ScreenCapture.CopyImageToClipboard(img, path);
+                    using (Bitmap img = ScreenCapture.LoadBitmap(paths[0]))
+                    {
+                        copied = ScreenCapture.CopyImageToClipboard(img, paths[0]);
+                    }
                 }
-                SetInfo(copied
-                    ? "Copié dans le presse-papiers : " + Path.GetFileName(path)
-                    : "Échec de la copie : " + ScreenCapture.LastClipboardError);
+                else
+                {
+                    copied = ScreenCapture.CopyFilesToClipboard(paths);
+                }
+
+                SetInfo(!copied ? "Échec de la copie : " + ScreenCapture.LastClipboardError
+                    : paths.Length == 1 ? "Copié dans le presse-papiers : " + Path.GetFileName(paths[0])
+                    : paths.Length + " captures copiées dans le presse-papiers");
             }
             catch (Exception ex)
             {
@@ -703,48 +882,81 @@ namespace SKeeper
             }
         }
 
+        private void SelectAll()
+        {
+            _listView.BeginUpdate();
+            try
+            {
+                for (int i = 0; i < _rows.Count; i++) _listView.SelectedIndices.Add(i);
+            }
+            finally
+            {
+                _listView.EndUpdate();
+            }
+            _listView.Invalidate();
+        }
+
         private void RevealSelected()
         {
-            FileOps.RevealFile(GetSelectedPath());
+            int index = FirstSelectedIndex();
+            if (index >= 0) FileOps.RevealFile(_rows[index].Entry.FullPath);
         }
 
         private void DeleteSelected()
         {
-            if (_listView.SelectedIndices.Count == 0) return;
-            int index = _listView.SelectedIndices[0];
-            string path = GetSelectedPath();
-            if (string.IsNullOrEmpty(path)) return;
-
-            if (!File.Exists(path))
+            int index = FirstSelectedIndex();
+            string[] paths = Array.FindAll(GetSelectedPaths(), File.Exists);
+            if (index < 0) return;
+            if (paths.Length == 0)
             {
                 ReloadItems(true);
                 return;
             }
 
-            bool recyclable = FileOps.IsRecycleBinAvailable(path);
+            bool several = paths.Length > 1;
+            string target = several ? "ces " + paths.Length + " captures" : "cette capture";
+            bool recyclable = FileOps.IsRecycleBinAvailable(paths[0]); // toutes sont dans le même dossier
             DialogResult answer = MessageBox.Show(
                 this,
                 (recyclable
-                    ? "Envoyer cette capture à la corbeille ?"
-                    : "Supprimer DÉFINITIVEMENT cette capture ? (ce lecteur n'a pas de corbeille Windows)") +
-                "\n\n" + Path.GetFileName(path),
+                    ? "Envoyer " + target + " à la corbeille ?"
+                    : "Supprimer DÉFINITIVEMENT " + target + " ? (ce lecteur n'a pas de corbeille Windows)") +
+                (several ? "" : "\n\n" + Path.GetFileName(paths[0])),
                 "SKeeper",
                 MessageBoxButtons.YesNo,
                 recyclable ? MessageBoxIcon.Question : MessageBoxIcon.Warning,
                 recyclable ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
 
-            string error;
-            if (!FileOps.MoveToRecycleBin(path, out error))
+            int failures = 0;
+            string firstError = null;
+            Cursor = Cursors.WaitCursor;
+            try
             {
-                ErrorLog.Write("Galerie : suppression de " + path + " (" + error + ")", null);
-                MessageBox.Show(this, "Suppression impossible : " + error, "SKeeper", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                foreach (string path in paths)
+                {
+                    string error;
+                    if (FileOps.MoveToRecycleBin(path, out error)) continue;
+                    ErrorLog.Write("Galerie : suppression de " + path + " (" + error + ")", null);
+                    if (failures++ == 0) firstError = error;
+                }
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
             }
 
-            ThumbnailCache.RemoveFor(_settings.SaveFolder, Path.GetFileName(path));
-            _selectIndexAfterReload = index; // la sélection passe à la capture suivante
+            // Les captures restantes gardent leur sélection ; sinon elle passe à la suivante.
+            // Le rechargement retire aussi les miniatures devenues inutiles.
+            _selectIndexAfterReload = index;
             ReloadItems(true);
+
+            if (failures > 0)
+            {
+                MessageBox.Show(this,
+                    (several ? "Suppression impossible pour " + failures + " capture(s) sur " + paths.Length + " : " : "Suppression impossible : ") + firstError,
+                    "SKeeper", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void OpenFolder()
@@ -758,11 +970,19 @@ namespace SKeeper
 
         private void ListView_KeyDown(object sender, KeyEventArgs e)
         {
+            DismissPreview();
+
             if (e.KeyCode == Keys.Enter || (e.Control && e.KeyCode == Keys.C))
             {
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 CopySelected();
+            }
+            else if (e.Control && e.KeyCode == Keys.A)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                SelectAll();
             }
             else if (e.KeyCode == Keys.Delete)
             {
@@ -786,6 +1006,12 @@ namespace SKeeper
             base.OnKeyDown(e);
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (!Visible) CancelPreview();
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (e.CloseReason == CloseReason.UserClosing)
@@ -801,6 +1027,9 @@ namespace SKeeper
         {
             if (disposing)
             {
+                _hoverTimer.Dispose();
+                if (_preview != null) _preview.Dispose();
+
                 lock (_queueLock)
                 {
                     _stopWorker = true;
